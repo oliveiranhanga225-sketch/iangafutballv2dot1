@@ -403,7 +403,8 @@ async function deliverFriendMessage(f,kind,payload){
  const send=async()=>{await friendRpc('if_register',{_id:acct.publicId});return friendRpc('if_send',{_id:id,_name:name,_kind:kind,_payload:payload||{}})};
  try{return await send()}catch(e){if(!transientFriendError(e))throw e;await new Promise(resolve=>setTimeout(resolve,400));return send()}
 }
-function friendDeliveryError(e){const raw=String(e?.message||e||'');if(raw.includes('friend_not_found'))return 'Amigo não encontrado. Confira o nick e o ID; se estiverem certos, peça para ele abrir a aba Amigos uma vez.';if(raw.includes('signed_out'))return 'Entre na sua conta novamente para enviar.';return 'Não foi possível enviar agora. Verifique sua internet e tente novamente.'}
+function friendAuthRequired(e){const status=Number(e?.status||0),raw=String(e?.message||e||'');return status===401||status===403||raw.includes('forbidden')||raw.includes('signed_out')||raw.includes('unauthorized')}
+function friendDeliveryError(e){const raw=String(e?.message||e||'');if(friendAuthRequired(e))return 'Sua sessão da conta não é mais válida. Entre novamente para enviar o pedido.';if(raw.includes('friend_not_found'))return 'Amigo não encontrado. Confira o nick e o ID; se estiverem certos, peça para ele abrir a aba Amigos uma vez.';return 'Não foi possível enviar agora. Verifique sua internet e tente novamente.'}
 async function syncFriendInbox(){if(!acct||inboxBusy)return;inboxBusy=true;const owner=acct.pid;try{
  if(inboxOwner!==owner){inboxOwner=owner;inboxSeen.clear()}
  await friendRpc('if_register',{_id:acct.publicId});
@@ -471,7 +472,7 @@ async function friendsMenu(){
   if(!nick||!peerId){ovShow('<p>Preencha o nick e o ID do amigo.</p>',[['Voltar',friendsMenu]],true);return}
   if(peerId===myId||a.some(x=>(x.profileId||x.peer)===peerId||x.nick.toLowerCase()===nick.toLowerCase())){ovShow('<p>Esse ID já está na lista ou é seu próprio ID.</p>',[['Voltar',friendsMenu]],true);return}
   if(a.length>=FRIEND_LIMIT){ovShow('<p>A lista atingiu o limite de '+FRIEND_LIMIT+' amigos.</p>',[['Voltar',friendsMenu]],true);return}
-  try{await deliverFriendMessage({id:peerId,nick},'friend',{});ovShow('<h2>Solicitação enviada</h2><p>O pedido foi entregue para '+esc(nick)+'.</p>',[['Voltar',friendsMenu]],true)}catch(e){ovShow('<p>'+esc(friendDeliveryError(e))+'</p>',[['Voltar',friendsMenu]],true)}
+  try{await deliverFriendMessage({id:peerId,nick},'friend',{});ovShow('<h2>Solicitação enviada</h2><p>O pedido foi entregue para '+esc(nick)+'.</p>',[['Voltar',friendsMenu]],true)}catch(e){const auth=friendAuthRequired(e);ovShow('<p>'+esc(friendDeliveryError(e))+'</p>',[[auth?'Entrar novamente':'Voltar',auth?()=>{logout();loginExisting()}:friendsMenu]],true)}
  }],['🚩 Denunciar usuário',moderationMenu],['Voltar',()=>{if(online&&state!=='menu')tov.style.display='none';else document.getElementById('b4').click()}]],true);
  tov.querySelectorAll('[data-fdel]').forEach(b=>b.onclick=()=>{const a=friendsLoad();a.splice(+b.dataset.fdel,1);friendsSave(a);friendsMenu()});
 }

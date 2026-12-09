@@ -49,4 +49,13 @@ describe('Friend and room invitation delivery', () => {
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(api.error(Object.assign(new Error('friend_not_found'), { status: 400 }))).toContain('Amigo não encontrado');
   });
+
+  it('identifies a stale account session instead of blaming the internet connection', async () => {
+    const forbidden = Object.assign(new Error('{"message":"forbidden"}'), { status: 400 });
+    const rpc = vi.fn().mockRejectedValue(forbidden);
+    const api = delivery(rpc);
+    await expect(api.deliver({ id: 'IF-B', nick: 'Bia' }, 'friend', {})).rejects.toThrow('forbidden');
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(api.error(forbidden)).toBe('Sua sessão da conta não é mais válida. Entre novamente para enviar o pedido.');
+  });
 });
